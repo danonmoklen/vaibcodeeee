@@ -1,0 +1,36 @@
+name: Собрать APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Готовим игру и шрифт
+        run: |
+          mkdir www
+          cp index.html www/
+          if curl -fsSL https://github.com/google/fonts/raw/main/ofl/balsamiqsans/BalsamiqSans-Bold.ttf -o www/font.ttf; then
+            sed -i 's#<link href="https://fonts.googleapis[^>]*>#<style>@font-face{font-family:"Balsamiq Sans";font-weight:700;src:url(font.ttf)}</style>#' www/index.html
+          fi
+      - name: Делаем Android-проект
+        run: |
+          npm init -y
+          npm install @capacitor/core@8.6.0 @capacitor/android@8.6.0 @capacitor/cli@8.6.0
+          npx cap init "Прикормыши" com.prikormyshi.game --web-dir www
+          npx cap add android
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.VIBRATE" />\n    <application#' $M
+          sed -i 's#<activity#<activity android:screenOrientation="portrait"#' $M
+      - name: Собираем APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prikormyshi-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
